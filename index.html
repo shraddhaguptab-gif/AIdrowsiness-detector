@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrowsiGuard · Multi-Face Drowsiness Detector</title>
+<style>
+:root{--bg:#070b12;--panel:rgba(18,27,40,.72);--line:rgba(120,160,200,.16);--text:#e8f0f8;--muted:#8499ad;--ok:#3ee6a0;--warn:#f2b441;--bad:#ff4d5e;--state:#8499ad;--acc:#38d0ff;--mono:ui-monospace,"SF Mono",Consolas,monospace}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(1200px 600px at 10% -10%,#10304a55,transparent),radial-gradient(900px 500px at 100% 0,#2a124a44,transparent),var(--bg);color:var(--text);font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;padding:18px;min-height:100vh}
+body[data-lv="3"]::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;box-shadow:inset 0 0 120px 30px rgba(255,77,94,.75);animation:fl .32s infinite alternate}
+@keyframes fl{from{opacity:.15}to{opacity:1}}
+header,main,.note{max-width:1240px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{font-size:1.5rem;font-weight:700;letter-spacing:-.01em}h1 em{font-style:normal;color:var(--acc)}
+header p{color:var(--muted);font-size:.82rem;max-width:560px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;backdrop-filter:blur(8px);min-width:92px}
+.chip small{display:block;color:var(--muted);font-size:.68rem;text-transform:uppercase;letter-spacing:.08em}
+.chip b{font:600 1.15rem var(--mono);color:var(--acc)}.chip b i{font-size:.7rem;color:var(--muted);font-style:normal}
+main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr);gap:16px}
+@media(max-width:880px){main{grid-template-columns:1fr}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.stage{position:relative;background:#04070b;border-radius:16px;overflow:hidden;aspect-ratio:16/9;border:2px solid var(--state);transition:border-color .2s,box-shadow .3s;box-shadow:0 0 30px -8px var(--state)}
+.stage.alarm{animation:p .4s infinite alternate}
+@keyframes p{to{box-shadow:0 0 50px 8px rgba(255,77,94,.7)}}
+video,#ov{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.scan{position:absolute;left:0;right:0;height:90px;top:-90px;background:linear-gradient(transparent,rgba(56,208,255,.16),transparent);border-bottom:1px solid rgba(56,208,255,.45);z-index:1;pointer-events:none;display:none;animation:sw 2.4s linear infinite}
+.stage.live .scan{display:block}@keyframes sw{to{top:100%}}
+.br{position:absolute;width:26px;height:26px;border:2px solid var(--acc);z-index:2;opacity:.8}
+.br.a{top:10px;left:10px;border-right:0;border-bottom:0}.br.b{top:10px;right:10px;border-left:0;border-bottom:0}.br.c{bottom:62px;left:10px;border-right:0;border-top:0}.br.d{bottom:62px;right:10px;border-left:0;border-top:0}
+.rec{position:absolute;top:14px;right:44px;z-index:2;font:600 .72rem var(--mono);color:var(--bad);display:none}.stage.live .rec{display:block}.rec::before{content:"● ";animation:fl 1s infinite alternate}
+.idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);z-index:1}
+.idle b{display:block;color:var(--text);font-size:1.1rem;margin-bottom:6px}
+.banner{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;background:linear-gradient(transparent,rgba(4,7,11,.92) 40%);z-index:3}
+.banner strong{font-size:1.25rem;color:var(--state);text-shadow:0 0 14px var(--state)}.banner div{color:var(--muted);font-size:.85rem}
+#hint{position:absolute;top:12px;left:44px;right:90px;z-index:3;color:var(--warn);font-size:.85rem;text-shadow:0 1px 3px #000}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 15px;backdrop-filter:blur(10px)}
+.box h2{font-size:.78rem;font-weight:650;margin-bottom:9px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:#16263a;color:var(--text);padding:8px 13px;transition:.15s}
+button:hover{background:#1f3550;transform:translateY(-1px)}button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+button.primary{background:linear-gradient(135deg,#38d0ff,#4f7dff);color:#03111c;border:0;font-weight:700}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hero{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center}
+.gw{position:relative}#gauge{width:150px;height:110px;display:block}
+.gw b{position:absolute;left:0;right:0;top:46px;text-align:center;font:700 2.1rem var(--mono);color:var(--state);text-shadow:0 0 16px var(--state)}
+.gw small{position:absolute;left:0;right:0;bottom:2px;text-align:center;color:var(--muted);font-size:.68rem}
+.lvls{display:flex;gap:6px;margin-top:6px}.lvls span{flex:1;text-align:center;padding:5px 0;border-radius:8px;border:1px solid var(--line);font:600 .72rem var(--mono);color:var(--muted)}
+.lvls span.on:nth-child(1){background:#38d0ff22;color:var(--acc);border-color:var(--acc)}.lvls span.on:nth-child(2){background:#f2b44122;color:var(--warn);border-color:var(--warn)}.lvls span.on:nth-child(3){background:#ff4d5e33;color:var(--bad);border-color:var(--bad)}
+#chart{width:100%;height:70px;display:block;margin-top:8px;background:#0a121c;border-radius:8px}
+.fus{margin-top:10px}.fus div{display:grid;grid-template-columns:62px 1fr;gap:8px;align-items:center;font-size:.76rem;color:var(--muted);margin:3px 0}
+.fus i{height:6px;background:#0a121c;border-radius:4px;overflow:hidden}.fus u{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--state));transition:width .15s}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.m{background:#0a121c;border:1px solid var(--line);border-radius:9px;padding:6px 9px}.m small{color:var(--muted);display:block;font-size:.72rem}.m b{font:600 1rem var(--mono)}
+.ex{display:grid;grid-template-columns:78px 1fr 36px;gap:6px;align-items:center;font-size:.82rem;margin:3px 0}
+.ex i{display:block;height:7px;background:#0a121c;border-radius:4px;overflow:hidden}.ex i u{display:block;height:100%;width:0;background:var(--muted)}.ex.top i u{background:var(--state)}.ex.top{color:var(--text);font-weight:650}
+label{display:block;font-size:.82rem;color:var(--muted);margin-top:8px}label span{float:right;color:var(--text);font-family:var(--mono)}
+input[type=range]{width:100%;accent-color:var(--acc)}.chk{display:flex;gap:8px;align-items:center;color:var(--text);margin-top:10px}
+#log{list-style:none;padding:0;max-height:130px;overflow:auto;font-size:.8rem;color:var(--muted)}#log li{padding:2px 0;border-bottom:1px solid var(--line)}#log b{color:var(--text)}
+.fr{display:grid;grid-template-columns:12px 1fr auto auto auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:.85rem}.fr:hover,.fr.on{background:#16263a}.fr i{width:10px;height:10px;border-radius:50%}.fr span{color:var(--muted)}
+.rw{display:flex;gap:8px;margin-top:6px}.rw input[type=number]{width:80px;background:#0a121c;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:600 .7rem var(--mono);color:var(--muted)}.pipe span{padding:4px 8px;border:1px solid var(--line);border-radius:6px}.pipe span.on{color:var(--acc);border-color:var(--acc)}
+.note{margin-top:14px;color:var(--muted);font-size:.76rem}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Drowsi<em>Guard</em> · Multi-Face Detector</h1><p>Fuses eyes (EAR, PERCLOS, blink), mouth (MAR yawns), head pose, gaze and expression into one alertness score. Runs in your browser; video never leaves your device.</p></div>
+  <div class="chips">
+    <div class="chip"><small>Frame rate</small><b id="pFps">–</b> <b><i>fps</i></b></div>
+    <div class="chip"><small>Scan time</small><b id="pInf">–</b> <b><i>ms</i></b></div>
+    <div class="chip"><small>Alert response</small><b id="pLat">–</b> <b><i>ms</i></b></div>
+  </div>
+</header>
+<main>
+  <div class="col">
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted></video><canvas id="ov"></canvas><div class="scan"></div>
+      <i class="br a"></i><i class="br b"></i><i class="br c"></i><i class="br d"></i><div class="rec">LIVE SCAN</div>
+      <div id="hint"></div>
+      <div class="idle" id="idle"><div><b>Camera access needed</b>Click Allow when your browser asks. Sit facing the camera in good light.</div></div>
+      <div class="banner"><strong id="st">Waiting</strong><div id="sub">Not started</div></div>
+    </div>
+    <div class="box">
+      <div class="btns">
+        <button class="primary" id="startBtn">Allow camera</button>
+        <button id="stopBtn" disabled>Stop</button>
+        <button id="calBtn" disabled>Recalibrate</button>
+        <button id="csvBtn" disabled>Export CSV</button>
+        <button id="serBtn">Connect ESP32</button>
+      </div>
+      <label>Max faces tracked <span id="mfV">3</span><input type="range" id="mf" min="1" max="5" step="1" value="3"></label>
+      <label>Distance reference: sit at a known distance, type it, then press Calibrate</label>
+      <div class="rw"><input type="number" id="dk" value="50" min="20" max="200"> <span style="align-self:center;color:var(--muted)">cm</span><button id="dcal" disabled>Calibrate distance</button></div>
+      <label class="chk"><input type="checkbox" id="sound" checked> Play alarm sounds and vibrate</label>
+      <label class="chk"><input type="checkbox" id="voice" checked> AI voice announcements (expressions, yawns, alerts) <button id="vtest" style="margin-left:auto;padding:3px 9px">Test voice</button></label>
+      <label>Alarm when eyes stay closed for <span id="limV">1.2 s</span><input type="range" id="lim" min="0.5" max="4" step="0.1" value="1.2"></label>
+      <label>Eye-closed sensitivity <span id="thrV">50%</span><input type="range" id="thr" min="30" max="75" step="1" value="50"></label>
+    </div>
+    <div class="box"><h2>Events and telemetry</h2><ul id="log"><li>No events yet.</li></ul></div>
+  </div>
+  <div class="col">
+    <div class="box">
+      <div class="hero"><div class="gw"><canvas id="gauge" width="300" height="220"></canvas><b id="score">–</b><small>ALERTNESS / 100</small></div>
+      <div><div class="lvls"><span id="lv1">L1 chime</span><span id="lv2">L2 alarm</span><span id="lv3">L3 critical</span></div>
+      <div style="margin-top:8px;font:600 .8rem var(--mono);color:var(--muted)">Level: <span id="lvl" style="color:var(--state)">L0 Normal</span></div>
+      <div class="fus"><div>Eyes<i><u id="pe"></u></i></div><div>Mouth<i><u id="pm"></u></i></div><div>Head+gaze<i><u id="ph"></u></i></div><div>Expression<i><u id="px"></u></i></div></div></div></div>
+      <canvas id="chart" width="560" height="70"></canvas><small style="color:var(--muted)">Last 5 minutes</small>
+    </div>
+    <div class="box"><h2>Pipeline</h2><div class="pipe"><span class="on">Camera</span>›<span class="on">Face Mesh 478</span>›<span class="on">EAR · PERCLOS · MAR · Pose · Gaze</span>›<span class="on">Fusion score</span>›<span class="on">L1 · L2 · L3</span></div></div>
+    <div class="box"><h2>Session</h2><div class="grid" id="sess"></div></div>
+    <div class="box"><h2>People in view</h2><div id="faces"></div></div>
+    <div class="box"><h2>Expression: <span id="who">–</span></h2><div id="ex"></div></div>
+    <div class="box"><h2>Eyes, mouth, head and gaze</h2><div class="grid" id="tiles"></div></div>
+  </div>
+</main>
+<p class="note">Level 1 = soft chime. Level 2 = loud alarm plus phone vibration and an "L2" command to a connected ESP32/Arduino (Chrome or Edge, 115200 baud). Voice reads expressions, yawns, head slumps, off-road gaze and low light aloud. Level 3 = siren, screen flash and the event marked in the CSV telemetry. Accuracy depends on light, camera angle and glasses; no vision system is 100% reliable. This is a demo, not a certified safety device. Do not rely on it while driving.</p>
+
+<script type="module">
+import {FaceLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
+const $=id=>document.getElementById(id),clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const video=$("video"),cv=$("ov"),ctx=cv.getContext("2d"),ch=$("chart").getContext("2d");
+const RE=[33,160,158,133,153,144],LE=[362,385,387,263,373,380];
+const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+const EXN=["Active","Tired","Happy","Surprised","Stressed","Sad"];
+const TILES=[["eyeS","Eyes"],["cl","Eyelid closure"],["pc","Eyes closed, 60 s"],["cf","Closed for"],["br","Blinks per min"],["bd","Avg blink length"],["mo","Mouth"],["jw","Mouth opening"],["yw","Yawns, 5 min"],["pi","Head pitch"],["ya","Head turn"],["ro","Head tilt"],["di","Distance"],["gz","Gaze"],["sl","Head slumps, 5 min"],["ms","Microsleeps, 2 min"],["qu","Reading quality"]];
+$("tiles").innerHTML=TILES.map(t=>`<div class="m"><small>${t[1]}</small><b id="t_${t[0]}">–</b></div>`).join("");
+$("sess").innerHTML=[["ss_t","Duration"],["ss_2","L2 alerts"],["ss_3","L3 alerts"],["ss_y","Yawns total"],["ss_m","Lowest alertness"]].map(t=>`<div class="m"><small>${t[1]}</small><b id="${t[0]}">–</b></div>`).join("");
+$("ex").innerHTML=EXN.map(n=>`<div class="ex" id="e_${n}"><span>${n}</span><i><u></u></i><span>0%</span></div>`).join("");
+const COL={idle:"#8fa3b3",ok:"#4cc38a",warn:"#f2b441",orange:"#ff9140",bad:"#ff5a4f"},SEV={idle:0,ok:1,warn:2,orange:3,bad:4};
+
+let lmk=null,stream=null;
+const G={stat:{l2:0,l3:0,y:0,min:100},t0:0,run:false,trk:[],nid:1,sel:null,k:1,dark:false,ui:0,sec:0,lum:0,rows:[],nf:0,lvl:"",last:performance.now()};
+const newTrk=now=>({id:G.nid++,cx:0,cy:0,seen:now,cal:[],B:null,cl:0,cs:0,bl:[],lg:[],fr:[],pc:0,gs:0,gw:false,lastTop:"",topT:0,spk:false,yw3:false,sls:0,slc:false,slumps:[],wal:false,parts:[0,0,0,0],droop:0,jaw:[],ys:0,yact:false,yc:false,yawns:[],ns:0,nc:false,nods:[],
+  fat:0,ex:Object.fromEntries(EXN.map(n=>[n,0])),t0:0,away:0,tx:0,alarm:0,al:false,hist:[],v:{},lv:["idle","Calibrating",""],lvl:"",d:0,dr:0});
+
+const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1],dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function pose(m){const c=a=>{const l=Math.hypot(m[a],m[a+1],m[a+2])||1;return[m[a]/l,m[a+1]/l,m[a+2]/l]};
+  const x=c(0),y=c(4),z=c(8);return[Math.atan2(-z[1],z[2]),Math.asin(clamp(z[0],-1,1)),Math.atan2(-y[0],x[0])].map(r=>r*57.2958)}
+function log(m){const u=$("log");if(u.children.length===1&&u.firstChild.textContent==="No events yet.")u.innerHTML="";
+  const li=document.createElement("li");li.innerHTML=`<b>${new Date().toLocaleTimeString()}</b> ${m}`;u.prepend(li);while(u.children.length>40)u.lastChild.remove()}
+
+const Voice={q:0,last:"",t:0,cur:null,speak(x,pri=1){if(!window.speechSynthesis||!$("voice").checked)return;const n=performance.now();
+  if(x===this.last&&n-this.t<5000)return;if(speechSynthesis.speaking){if(pri<=this.q)return;speechSynthesis.cancel()}
+  const u=new SpeechSynthesisUtterance(x);u.rate=1.05;u.pitch=1.05;u.lang="en-US";u.onend=u.onerror=()=>{if(this.cur===u)this.q=0};
+  this.cur=u;this.q=pri;this.last=x;this.t=n;speechSynthesis.speak(u)}};
+let ac=null,at=null,lvN=0,port=null,wr=null;
+function tone(f,d,v=.25,ty="square"){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=ty;o.frequency.value=f;const T=ac.currentTime;
+  g.gain.setValueAtTime(.0001,T);g.gain.exponentialRampToValueAtTime(v,T+.02);g.gain.exponentialRampToValueAtTime(.0001,T+d);o.connect(g).connect(ac.destination);o.start();o.stop(T+d+.05)}
+const send=async s=>{try{wr&&await wr.write(new TextEncoder().encode(s+"\n"))}catch(e){}};
+function setLevel(n){if(n===lvN)return;const prev=lvN;lvN=n;clearInterval(at);at=null;
+  document.body.dataset.lv=n;$("lvl").textContent=["L0 Normal","L1 Mild","L2 Moderate","L3 Critical"][n];
+  [1,2,3].forEach(i=>$("lv"+i).classList.toggle("on",n>=i));
+  if(n>0&&$("sound").checked){if(n===1){tone(660,.5,.12,"sine");setTimeout(()=>tone(880,.5,.12,"sine"),250)}
+    else if(n===2){const f=()=>{tone(880,.3);navigator.vibrate?.([250,100,250])};f();at=setInterval(f,800)}
+    else{let k=0;const f=()=>{tone(k++%2?1100:700,.28,.35);navigator.vibrate?.([400,100,400])};f();at=setInterval(f,320)}}
+  send("L"+n);if(n>prev&&n===2)G.stat.l2++;if(n>prev&&n===3)G.stat.l3++;if(n>prev&&n>=2)log(`<b>Alert level ${n}</b> fired${n===3?" (telemetry marked)":""}.`)}
+const alarm=on=>{if(!on)setLevel(0)};
+function status(c,t,s,al){document.documentElement.style.setProperty("--state",COL[c]);$("st").textContent=t;$("sub").textContent=s;$("stage").classList.toggle("alarm",lvN===3)}
+
+async function load(){status("idle","Loading model","Downloading face model, needs internet once");
+  const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const o=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:d},
+    runningMode:"VIDEO",numFaces:+$("mf").value,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true,
+    minFaceDetectionConfidence:.6,minFacePresenceConfidence:.6,minTrackingConfidence:.6});
+  try{lmk=await FaceLandmarker.createFromOptions(fs,o("GPU"))}catch(e){lmk=await FaceLandmarker.createFromOptions(fs,o("CPU"))}}
+
+async function start(){
+  $("startBtn").disabled=true;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(new Error("x"),{name:"InsecureContext"});
+    status("idle","Requesting camera","Click Allow when your browser asks for camera access");
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}},audio:false});
+    try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.state==="suspended"&&ac.resume()}catch(e){}
+    if(!lmk)await load();
+    video.srcObject=stream;await video.play();cv.width=video.videoWidth;cv.height=video.videoHeight;$("stage").style.aspectRatio=`${cv.width}/${cv.height}`;
+    $("idle").style.display="none";$("stopBtn").disabled=$("calBtn").disabled=$("csvBtn").disabled=$("dcal").disabled=false;
+    G.trk=[];G.run=true;if(!G.t0)G.t0=performance.now();$("stage").classList.add("live");log("Camera started. Each person calibrates for 3 s.");loop();
+  }catch(err){
+    stream?.getTracks().forEach(t=>t.stop());stream=null;$("startBtn").disabled=false;
+    const M={NotAllowedError:["Camera access blocked","Click the camera or lock icon in the address bar, set Camera to Allow, then press Allow camera."],
+      NotFoundError:["No camera found","Connect a webcam and press Allow camera."],NotReadableError:["Camera is busy","Close other apps using the camera, then press Allow camera."],
+      InsecureContext:["Camera needs a secure page","Open via http://localhost (python -m http.server) or host on https."]};
+    const m=M[err.name]||["Could not start",err.message||"Unknown error"];
+    status("idle",m[0],m[1]);$("idle").style.display="";$("idle").innerHTML=`<div><b>${m[0]}</b>${m[1]}</div>`}}
+function stop(){G.run=false;$("stage").classList.remove("live");setLevel(0);stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;ctx.clearRect(0,0,cv.width,cv.height);
+  $("idle").style.display="";$("idle").innerHTML="<div><b>Camera is off</b>Press Allow camera to start again.</div>";
+  $("startBtn").disabled=false;$("stopBtn").disabled=$("calBtn").disabled=$("dcal").disabled=true;status("idle","Stopped","Camera is off");log("Camera stopped.")}
+
+const lc=document.createElement("canvas");lc.width=32;lc.height=24;const lx=lc.getContext("2d",{willReadFrequently:true});
+function loop(){if(!G.run)return;video.requestVideoFrameCallback?video.requestVideoFrameCallback(loop):requestAnimationFrame(loop);frame()}
+
+// match each detected face to a tracked person by nose position, so every person keeps their own calibration and history
+function assign(cs,now){const used=new Set(),out=[];
+  cs.forEach(c=>{let b=null,bd=.2;G.trk.forEach(t=>{if(used.has(t))return;const d=Math.hypot(t.cx-c.x,t.cy-c.y);if(d<bd){bd=d;b=t}});
+    if(!b){b=newTrk(now);G.trk.push(b);log(`Person ${b.id} detected.`)}
+    used.add(b);b.cx=c.x;b.cy=c.y;b.seen=now;out.push(b)});
+  G.trk=G.trk.filter(t=>{if(now-t.seen>3000){log(`Person ${t.id} left the view.`);return false}return true});return out}
+
+function frame(){
+  const now=performance.now(),dt=Math.min(200,now-G.last);G.last=now;
+  const W=video.videoWidth,H=video.videoHeight,t1=performance.now(),r=lmk.detectForVideo(video,now),inf=performance.now()-t1;G.inf=G.inf?G.inf*.9+inf*.1:inf;G.fps=G.fps?G.fps*.9+(1000/dt)*.1:1000/dt;
+  ctx.clearRect(0,0,W,H);
+  if(now-G.lum>2000){G.lum=now;lx.drawImage(video,0,0,32,24);const d=lx.getImageData(0,0,32,24).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]*.3+d[i+1]*.59+d[i+2]*.11;G.dark=s/768<45;video.style.filter=G.dark?"brightness(1.7) contrast(1.15)":"";if(G.dark){if(!G.dw){G.dw=true;log("Low light: preview boosted, readings less reliable.");Voice.speak("Low light. Turn on a light facing you.",1)}}else G.dw=false}
+  if(!r.faceLandmarks?.length||!r.faceBlendshapes?.length){
+    G.trk.forEach(t=>{t.cs=0;t.ns=0});$("hint").textContent=G.dark?"Too dark. Turn on a light facing you.":"";
+    if(!G.nf)G.nf=now;if(now-G.nf>2500){status("warn","No face seen","Look at the camera. Nobody is being monitored.");G.trk.forEach(t=>t.al=false);setLevel(0)}if(now-G.ui>200){G.ui=now;ui()}return}
+  G.nf=0;
+  const ts=assign(r.faceLandmarks.map(l=>({x:l[1].x,y:l[1].y})),now);
+  ts.forEach((t,i)=>{const bs={};r.faceBlendshapes[i].categories.forEach(c=>bs[c.categoryName]=c.score);
+    analyze(t,r.faceLandmarks[i],bs,r.facialTransformationMatrixes?.[i]?.data,W,H,now,dt,ts.length)});
+  const cal=ts.filter(t=>t.B),w=cal.reduce((a,t)=>!a||SEV[t.lv[0]]>SEV[a.lv[0]]?t:a,null);
+  if(w){const al=ts.some(t=>t.al);status(w.lv[0],ts.length>1?`P${w.id}: ${w.lv[1]}`:w.lv[1],w.lv[2],al);setLevel(al?3:w.lv[1]==="Fatigued"?2:w.lv[1]==="Tired"?1:0)}
+  else status("idle","Calibrating",`Look at the screen naturally (${Math.round(Math.min(...ts.map(t=>t.cal.length))/75*100)}%)`);
+  const sel=pick(ts);let h=G.dark?"Too dark. Turn on a light facing you.":"";
+  if(sel&&sel.d){const c=sel.d*G.k;if(c<30)h="Too close. Move back to about 50 cm.";else if(c>90)h="Too far. Move closer for accurate eye readings."}
+  $("hint").textContent=h;
+  if(now-G.ui>100){G.ui=now;ui()}
+  if(now-G.sec>1000){G.sec=now;ts.forEach(t=>{if(!t.B)return;t.hist.push(100-t.fat);if(t.hist.length>300)t.hist.shift();
+    G.stat.min=Math.min(G.stat.min,100-t.fat);G.rows.push([new Date().toISOString(),"P"+t.id,(100-t.fat).toFixed(0),t.lv[1],t.v.cl,t.v.pc,t.v.mo,t.v.pi,Math.round(t.d*G.k),t.top,lvN].join(","))});chart()}}
+const pick=ts=>G.trk.find(t=>t.id===G.sel)||(ts||G.trk).reduce((a,t)=>!a||(t.d&&t.d<(a.d||1e9))?t:a,null);
+
+function analyze(t,lm,bs,mat,W,H,now,dt,nf){
+  const P=i=>({x:lm[i].x*W,y:lm[i].y*H}),E=a=>{const p=a.map(P);return(dist(p[1],p[5])+dist(p[2],p[4]))/(2*dist(p[0],p[3]))};
+  const [pitch,yaw,roll]=mat?pose(mat):[0,0,0];
+  const e=(E(RE)+E(LE))/2,blinkBS=(bs.eyeBlinkLeft+bs.eyeBlinkRight)/2,mar=dist(P(13),P(14))/dist(P(78),P(308));
+  // distance from iris size: human iris is ~11.7 mm wide; focal length assumes a 60 degree webcam, adjustable with Calibrate distance
+  const ip=(dist(P(469),P(471))+dist(P(474),P(476)))/2;
+  if(ip>1){t.dr=.866*W*11.7/ip/10;t.d=t.d?t.d*.85+t.dr*.15:t.dr}
+  const dcm=t.d*G.k,away0=Math.abs(yaw)>40,unrel=away0||ip<4.5;
+
+  if(!t.B){
+    if(Math.abs(yaw)<20&&blinkBS<.4)t.cal.push({e,b:blinkBS,p:pitch,r:roll});
+    draw(lm,W,H,"#8fa3b3",false,`P${t.id} calibrating`);
+    if(t.cal.length>=75){t.B={ear:Math.max(.18,med(t.cal.map(x=>x.e))),blink:clamp(med(t.cal.map(x=>x.b)),0,.3),pitch:med(t.cal.map(x=>x.p)),roll:med(t.cal.map(x=>x.r))};t.t0=now;log(`Person ${t.id} calibrated.`)}
+    t.v={};return}
+  const who=nf>1?`Person ${t.id}`:"Driver";const gx=(bs.eyeLookOutLeft-bs.eyeLookInLeft+bs.eyeLookInRight-bs.eyeLookOutRight)/2,offr=!unrel&&(Math.abs(gx)>.4||Math.abs(yaw)>25);
+  if(offr){if(!t.gs)t.gs=now}else t.gs=0;const gf=t.gs?(now-t.gs)/1000:0;
+  if(gf>3){if(!t.gw){t.gw=true;log(`${who}: eyes off the road for 3 s.`);Voice.speak(`${who}, eyes on the road.`,1)}}else if(gf===0)t.gw=false;
+  const B=t.B,thr=$("thr").value/100,lim=+$("lim").value,away=away0;
+
+  // eyelid closure: fuse eye geometry with the blink blendshape so one noisy signal can't decide alone
+  const earC=clamp((1-e/B.ear)/.6),bsC=clamp((blinkBS-B.blink)/(1-B.blink)),raw=unrel?0:.5*earC+.5*bsC;
+  t.cl+=(raw-t.cl)*.65;const cl=t.cl,closed=cl>thr;
+  if(closed){if(!t.cs)t.cs=now}else if(t.cs){const d=(now-t.cs)/1000;t.cs=0;
+    if(d>=.06&&d<.5)t.bl.push({t:now,d});else if(d>=.5){t.lg.push(now);log(`Person ${t.id}: long eye closure ${d.toFixed(1)} s.`);Voice.speak(t.lg.length>=2?`${who}, repeated micro sleeps. Pull over and rest.`:`${who}, micro sleep detected.`,2)}}
+  const cf=t.cs?(now-t.cs)/1000:0,cc=cl>thr+.2?1:0;
+  t.fr.push({t:now,c:cc});t.pc+=cc;while(t.fr.length&&now-t.fr[0].t>60000)t.pc-=t.fr.shift().c;
+  const perclos=t.pc/Math.max(1,t.fr.length);
+  t.droop=t.droop*.99+(!closed?cl:0)*.01;
+  t.bl=t.bl.filter(b=>now-b.t<60000);t.lg=t.lg.filter(x=>now-x<120000);
+  const el=Math.min(60,(now-t.t0)/1000),br=el>15?t.bl.length*60/el:null,bd=t.bl.length?t.bl.reduce((a,b)=>a+b.d,0)/t.bl.length:.15;
+
+  // mouth: jawOpen blendshape + lip-gap ratio; a yawn is a steady (not talking) opening
+  const open=.6*bs.jawOpen+.4*clamp(mar/.8);t.jaw.push(open);if(t.jaw.length>40)t.jaw.shift();
+  const mean=t.jaw.reduce((a,b)=>a+b,0)/t.jaw.length,sd=Math.sqrt(t.jaw.reduce((a,b)=>a+(b-mean)**2,0)/t.jaw.length);
+  const talking=sd>.09&&mean>.08,smile=(bs.mouthSmileLeft+bs.mouthSmileRight)/2,sq=(bs.eyeSquintLeft+bs.eyeSquintRight)/2;
+  if(open>.45&&!talking&&smile<.5){if(!t.ys)t.ys=now;if(now-t.ys>=((cl>.25||sq>.2)?800:1200)){t.yact=true;if(!t.yc){t.yc=true;t.yawns.push(now);log(`Person ${t.id}: yawn detected.`);G.stat.y++;Voice.speak(`${who} is yawning.`,1)}}}
+  else{t.ys=0;t.yact=false;t.yc=false}
+  t.yawns=t.yawns.filter(x=>now-x<300000);
+  if(t.yawns.length>=3){if(!t.yw3){t.yw3=true;log(`${who}: repeated yawning (3 in 5 min).`);Voice.speak(`${who}, repeated yawning. Please take a break.`,2)}}else t.yw3=false;
+  const mouth=t.yact?"Yawning":talking?"Talking":open<.12?"Closed":open<.3?"Slightly open":open<.45?"Open":"Wide open";
+
+  // head pose relative to this person's own baseline
+  const pd=pitch-B.pitch,rd=roll-B.roll,drop=Math.abs(pd)>15||Math.abs(rd)>25;
+  if(Math.abs(pd)>20){if(!t.sls)t.sls=now;if(now-t.sls>600&&!t.slc){t.slc=true;t.slumps.push(now);log(`${who}: head slump detected.`);Voice.speak(`${who}, head slump. Stay alert!`,2);if($("sound").checked)navigator.vibrate?.([300,100,300])}}else{t.sls=0;t.slc=false}
+  t.slumps=t.slumps.filter(x=>now-x<300000);
+  if(drop){if(!t.ns)t.ns=now;if(now-t.ns>1000&&!t.nc){t.nc=true;t.nods.push(now)}}else{t.ns=0;t.nc=false}
+  t.nods=t.nods.filter(x=>now-x<300000);const hf=t.ns?(now-t.ns)/1000:0;
+
+  // expression scores from blendshapes, smoothed
+  const m2=(a,b)=>(bs[a]+bs[b])/2,wide=m2("eyeWideLeft","eyeWideRight"),bd2=m2("browDownLeft","browDownRight"),fr=m2("mouthFrownLeft","mouthFrownRight");
+  const tg={Active:clamp((1-cl)*.5+wide*1.2+(1-clamp(Math.abs(pd)/20))*.3-t.droop),
+    Tired:clamp(t.droop*1.5+sq*.8+clamp(Math.abs(pd)/25)*.4+(cl>.25?.3:0)+(t.yact?.3:0)),
+    Happy:clamp(smile*1.6),Surprised:t.yact?0:clamp(wide*1.2+bs.browInnerUp*.8+(open>.3?.3:0)),
+    Stressed:clamp(bd2*1.5+m2("mouthPressLeft","mouthPressRight")*.5+m2("noseSneerLeft","noseSneerRight")*.5),Sad:clamp(fr*1.5+bs.browInnerUp*.8)};
+  EXN.forEach(n=>t.ex[n]+=(tg[n]-t.ex[n])*.15);
+  t.top=EXN.reduce((a,b)=>t.ex[b]>t.ex[a]?b:a);
+  if(t.ex.Tired>.55)t.tx+=dt;else t.tx=0;
+  if(t.top!==t.lastTop){t.lastTop=t.top;t.topT=now;t.spk=false}
+  if(!t.spk&&t.top!=="Active"&&now-t.topT>1500&&t.ex[t.top]>.55){t.spk=true;const ph={Happy:"looks happy",Sad:"appears sad",Stressed:"looks stressed",Surprised:"looks surprised",Tired:"is looking tired"}[t.top];if(ph){log(`${who} ${ph}.`);Voice.speak(`${who} ${ph}.`,0)}}
+
+  // fatigue score 0-100 from independent signals; the tired expression counts for more than before
+  const pE=Math.min(perclos/.2,1)*24+Math.min(t.droop/.3,1)*10+Math.min(t.lg.length/2,1)*12+clamp((bd-.15)/.25)*10+(br==null?0:br<8?clamp((8-br)/6)*4:clamp((br-25)/15)*4),
+    pM=Math.min(t.yawns.length/3,1)*14,pH=Math.min(t.nods.length/3,1)*8+clamp((gf-2)/4)*6,pX=t.ex.Tired*18;t.parts=[pE/60,pM/14,pH/14,pX/18];const tg2=pE+pM+pH+pX;
+  t.fat+=(tg2-t.fat)*(1-Math.exp(-dt/1500));
+  if(cf>.5)t.fat=Math.max(t.fat,55+cf/lim*30);
+  if(t.sls&&now-t.sls>600)t.fat=Math.max(t.fat,66);
+  const fat=clamp(t.fat,0,100),tired=t.tx>3000&&fat>=40;
+
+  const rs=[];if(cf>=lim)rs.push(`eyes closed ${cf.toFixed(1)} s`);if(hf>2&&cl>.25)rs.push("head dropping with eyes closing");
+  if(tired)rs.push("tired expression with fatigue signs");if(fat>85)rs.push("very high fatigue score");
+  if(gf>4&&cl>.2)rs.push("gaze off road while eyes closing");
+  if(rs.length)t.alarm=now+1000;t.al=now<t.alarm;
+  if(t.al&&!t.wal&&t.cs){G.lat=Math.max(0,Math.round(now-(t.cs+lim*1000)))}t.wal=t.al;
+  t.fat=fat;
+  t.lv=t.al||fat>=85?["bad","DROWSY",rs.join(", ")||"Fatigue is very high"]:fat>=65||tired?["orange","Fatigued",tired?"Tired expression with fatigue signs":"Frequent long blinks, yawns or head drops"]
+    :fat>=45?["warn","Tired","Early signs: droopy eyes or yawning"]:fat>=25?["ok","Alert","Normal alertness"]:["ok","Active","Eyes open, face engaged"];
+  if(away)t.lv[2]="Looking away. "+t.lv[2];
+  if(t.lv[1]!==t.lvl){{const vm={DROWSY:[`Alert! ${who} is drowsy. Please wake up!`,3],Fatigued:[`${who} is fatigued. Consider taking a break.`,2],Tired:[`${who} looks tired.`,1]}[t.lv[1]];vm&&Voice.speak(vm[0],vm[1])}if(["Tired","Fatigued","DROWSY"].includes(t.lv[1]))log(`Person ${t.id}: ${t.lv[1]}. ${t.lv[2]}`);t.lvl=t.lv[1]}
+  const zone=dcm<30?"too close":dcm>90?"too far":"good";
+  t.v={eyeS:away?"Not visible":ip<4.5?"Too small":closed?"Closed":cl>.25?"Droopy":"Open",cl:Math.round(cl*100)+"%",pc:Math.round(perclos*100)+"%",cf:Math.round(cf*1000)+" ms",br:br==null?"measuring":Math.round(br),
+    sl:t.slumps.length,gz:away?"Head turned":offr?`Off road ${gf.toFixed(1)} s`:"On road",ms:t.lg.length,bd:t.bl.length?bd.toFixed(2)+" s":"–",mo:mouth,jw:Math.round(open*100)+"%",yw:t.yawns.length,pi:pd.toFixed(0)+"°",ya:yaw.toFixed(0)+"°",ro:rd.toFixed(0)+"°",
+    di:t.d?`${Math.round(dcm)} cm (${zone})`:"–",qu:unrel?"Low":(Math.abs(yaw)>25||ip<6||G.dark||zone!=="good")?"Medium":"High"};
+  draw(lm,W,H,COL[t.lv[0]],open>.3,`P${t.id} ${t.lv[1]}${nf>1&&t.d?" "+Math.round(dcm)+"cm":""}`)}
+
+function draw(lm,W,H,col,mo,label){
+  const x0=lm[234].x*W,x1=lm[454].x*W,y0=lm[10].y*H;ctx.lineWidth=2;ctx.strokeStyle=col;ctx.strokeRect(x0,y0,x1-x0,(lm[152].y-lm[10].y)*H);
+  const poly=a=>{ctx.beginPath();a.forEach((k,n)=>{const q=lm[k];n?ctx.lineTo(q.x*W,q.y*H):ctx.moveTo(q.x*W,q.y*H)});ctx.closePath();ctx.stroke()};
+  poly(RE);poly(LE);ctx.strokeStyle=mo?"#f2b441":col;poly(LIPS);
+  ctx.save();ctx.translate(x1,Math.max(16,y0-6));ctx.scale(-1,1);ctx.fillStyle=col;ctx.font=`bold ${Math.round(W/48)}px system-ui,sans-serif`;ctx.fillText(label,0,0);ctx.restore()}
+
+function gauge(v,col){const c=$("gauge"),g=c.getContext("2d"),w=c.width,h=c.height,cx=w/2,cy=h*.62,R=w*.4;g.clearRect(0,0,w,h);g.lineCap="round";g.lineWidth=14;
+  g.strokeStyle="rgba(255,255,255,.08)";g.beginPath();g.arc(cx,cy,R,Math.PI*.8,Math.PI*2.2);g.stroke();
+  g.strokeStyle=col;g.shadowColor=col;g.shadowBlur=14;g.beginPath();g.arc(cx,cy,R,Math.PI*.8,Math.PI*(.8+1.4*v/100));g.stroke();g.shadowBlur=0}
+function perf(){if(G.t0){const e=Math.floor((performance.now()-G.t0)/1000);$("ss_t").textContent=`${Math.floor(e/60)}:${String(e%60).padStart(2,"0")}`;$("ss_2").textContent=G.stat.l2;$("ss_3").textContent=G.stat.l3;$("ss_y").textContent=G.stat.y;$("ss_m").textContent=G.stat.min<100?Math.round(G.stat.min):"–"}$("pFps").textContent=G.fps?Math.round(G.fps):"–";$("pInf").textContent=G.inf?G.inf.toFixed(1):"–";$("pLat").textContent=G.lat!=null?G.lat:"–"}
+function ui(){
+  const sel=pick();perf();
+  $("faces").innerHTML=G.trk.map(t=>`<div class="fr${t===sel?" on":""}" data-id="${t.id}"><i style="background:${COL[t.lv[0]]}"></i><span>Person ${t.id}</span><b>${t.lv[1]}</b><span>${t.B?Math.round(100-t.fat):""}</span><span>${t.d?Math.round(t.d*G.k)+" cm":""}</span></div>`).join("")||'<small style="color:var(--muted)">No one in view</small>';
+  if(!sel)return;
+  for(const k in sel.v)$("t_"+k).textContent=sel.v[k];
+  $("score").textContent=sel.B?Math.round(100-sel.fat):"–";gauge(sel.B?100-sel.fat:0,COL[sel.lv[0]]);["pe","pm","ph","px"].forEach((k,i)=>$(k).style.width=Math.round(sel.parts[i]*100)+"%");$("who").textContent=`Person ${sel.id}`;
+  EXN.forEach(n=>{const d=$("e_"+n);d.classList.toggle("top",n===sel.top);d.querySelector("u").style.width=Math.round(sel.ex[n]*100)+"%";d.lastChild.textContent=Math.round(sel.ex[n]*100)+"%"})}
+function chart(){const s=pick(),w=560,h=70;ch.clearRect(0,0,w,h);if(!s)return;ch.strokeStyle=COL[s.lv[0]];ch.lineWidth=2;ch.beginPath();
+  s.hist.forEach((v,i)=>{const x=i/299*w,y=h-4-v/100*(h-8);i?ch.lineTo(x,y):ch.moveTo(x,y)});ch.stroke()}
+
+$("startBtn").onclick=start;$("stopBtn").onclick=stop;
+$("serBtn").onclick=async()=>{if(!navigator.serial){log("Web Serial not supported. Use Chrome or Edge.");return}
+  try{port=await navigator.serial.requestPort();await port.open({baudRate:115200});wr=port.writable.getWriter();$("serBtn").textContent="ESP32 connected";log("ESP32 / Arduino connected. Sending L0 to L3 commands.")}catch(e){log("Serial connect cancelled.")}};
+$("vtest").onclick=()=>Voice.speak("Voice announcements are on.",3);
+$("calBtn").onclick=()=>{G.trk=[];log("Recalibrating everyone.")};
+$("faces").onclick=e=>{const r=e.target.closest(".fr");if(r){G.sel=+r.dataset.id;ui();chart()}};
+$("dcal").onclick=()=>{const s=pick(),v=+$("dk").value;if(s&&s.dr&&v>10){G.k=v/s.dr;log(`Distance calibrated to ${v} cm.`)}};
+$("mf").oninput=e=>{$("mfV").textContent=e.target.value;lmk?.setOptions({numFaces:+e.target.value})};
+$("csvBtn").onclick=()=>{const b=new Blob(["time,person,alertness,state,eyelid_closure,closed_60s,mouth,pitch,distance_cm,expression,alert_level\n"+G.rows.join("\n")],{type:"text/csv"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="drowsiness_session.csv";a.click()};
+$("lim").oninput=e=>$("limV").textContent=(+e.target.value).toFixed(1)+" s";
+$("thr").oninput=e=>$("thrV").textContent=e.target.value+"%";
+$("sound").onchange=e=>{if(!e.target.checked)alarm(false)};
+addEventListener("pagehide",()=>stream?.getTracks().forEach(t=>t.stop()));
+document.addEventListener("pointerdown",()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.state==="suspended"&&ac.resume()}catch(e){}},{once:true});
+const KS=["lim","thr","mf","dk","sound","voice"];
+try{KS.forEach(k=>{const v=localStorage.getItem("dg_"+k);if(v==null)return;const el=$(k);if(el.type==="checkbox")el.checked=v==="1";else el.value=v});}catch(e){}
+["lim","thr","mf"].forEach(k=>$(k).dispatchEvent(new Event("input")));
+KS.forEach(k=>$(k).addEventListener("change",()=>{try{localStorage.setItem("dg_"+k,$(k).type==="checkbox"?($(k).checked?"1":"0"):$(k).value)}catch(e){}}));
+start();
+</script>
+</body>
+</html>
+</body>
+</html>
